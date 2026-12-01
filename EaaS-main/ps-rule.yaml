@@ -1,0 +1,63 @@
+# PSRule for Azure options (PSRule 2.9.0, PSRule.Rules.Azure 1.47.0, baseline Azure.GA_2025_12).
+# Used by the psrule job in .github/workflows/ci.yml and locally, from the repository root:
+#   $env:PSRULE_AZURE_BICEP_PATH = (Get-Command bicep).Source
+#   Assert-PSRule -InputPath tests/ -Format File -Module PSRule.Rules.Azure -Baseline Azure.GA_2025_12 -Option ps-rule.yaml
+# The input is the four fixtures tests/<tier>.bicepparam: PSRule compiles each tier file with that Bicep CLI
+# and checks every resource the tier deploys. Accepted exceptions: .ps-rule/Suppression.Rule.yaml.
+
+requires:
+  PSRule.Rules.Azure: '>=1.47.0'
+
+include:
+  module:
+    - PSRule.Rules.Azure
+
+# Bind each resource to its ARM type, so the suppression groups' type conditions see Microsoft.<provider>/<type>.
+binding:
+  preferTargetInfo: true
+  targetType:
+    - type
+    - resourceType
+
+execution:
+  # The fixture files match no rule themselves; the resources expanded from them do.
+  unprocessedObject: Ignore
+  # Print every applied suppression with its reason.
+  ruleSuppressed: Warn
+  # An expired suppression fails the run, so each exception is reviewed before it lapses.
+  suppressionGroupExpired: Error
+
+input:
+  # Only the fixtures: modules have required parameters and are checked through the tier files.
+  pathIgnore:
+    - '**'
+    - '!tests/*.bicepparam'
+
+output:
+  culture:
+    - 'en-US'
+
+configuration:
+  # Expand .bicepparam files only. Plain .bicep expansion stays off, which also stops the ps-rule
+  # action from downloading an unpinned Bicep CLI.
+  AZURE_BICEP_PARAMS_FILE_EXPANSION: true
+  AZURE_BICEP_FILE_EXPANSION: false
+  # A tier file compiles about 30 modules; 120 s is the longest timeout PSRule accepts (default 5 s).
+  AZURE_BICEP_FILE_EXPANSION_TIMEOUT: 120
+
+  # Name of the mock deployment that deployment() returns during expansion.
+  AZURE_DEPLOYMENT:
+    name: eaas-psrule
+
+  # These parameters carry an SSH public key or the name of a Key Vault secret, never a secret value.
+  AZURE_DEPLOYMENT_NONSENSITIVE_PARAMETER_NAMES:
+    - vmLnxSshPublicKey
+    - sshPublicKey
+    - secretName
+
+  # AKS platform log categories the clusters must send (design 8.1). The audit categories kube-audit-admin
+  # and guard are checked by Azure.AKS.AuditLogs; kube-apiserver, kube-controller-manager and
+  # kube-scheduler are left out for cost.
+  AZURE_AKS_ENABLED_PLATFORM_LOG_CATEGORIES_LIST:
+    - cluster-autoscaler
+    - AllMetrics

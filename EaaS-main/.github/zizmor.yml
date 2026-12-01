@@ -1,0 +1,18 @@
+# zizmor settings (https://docs.zizmor.sh/configuration/). Justified ignores only; the one inline ignore
+# (github-env, the PATH entry of the pinned Bicep) is explained next to it in .github/actions/setup-bicep/action.yml.
+rules:
+  # self-repository (low): these workflows call the local setup-bicep action or the local reusable workflows with ./
+  # (deploy_<tier>.yml -> deploy.yml -> ci.yml) instead of GitHub's newer self-repository form $/.
+  # Why ignored: actionlint 1.7.12, the version the CI workflow gate pins, rejects the $/ form ("ref is missing").
+  # The risk the audit covers, running action code that an earlier step put into the workspace, does not apply:
+  # setup-bicep runs right after actions/checkout of the workflow's own commit (persist-credentials: false), with no
+  # step in between, and a ./ reusable workflow is read from the caller's commit, not from the workspace.
+  # Revisit: switch to $/ and delete this ignore once the pinned actionlint accepts it.
+  self-repository:
+    ignore:
+      - ci.yml
+      - deploy.yml
+      - deploy_dev.yml
+      - deploy_qa.yml
+      - deploy_uat.yml
+      - deploy_prod.yml

@@ -1,0 +1,3 @@
+# Every text file is checked out with LF line endings, on Windows too, so Bicep, YAML and PowerShell
+# behave the same locally and on the Linux GitHub runners. The repository holds no binary files.
+* text=auto eol=lf

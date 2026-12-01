@@ -1,0 +1,206 @@
+[
+  {
+    "name": "eaas-locations",
+    "id": "e56962a6-4747-49cd-b67b-bf8b01975c4c",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" },
+    "parameters": { "listOfAllowedLocations": { "value": ["<location>"] } }
+  },
+  {
+    "name": "eaas-rg-locations",
+    "id": "e765b5de-1225-4ba3-bd56-1ac6695af988",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" },
+    "parameters": { "listOfAllowedLocations": { "value": ["<location>"] } }
+  },
+  {
+    "name": "eaas-kv-softdelete",
+    "id": "1e66c121-a66a-4b1f-9b83-0fd99bf0fc2d",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-kv-purgeprot",
+    "id": "0b60c0b2-2dc2-4e1c-b5c9-abbed971de53",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-kv-rbac",
+    "id": "12d4fa5e-1f9f-4c21-97a9-b99b3c6611b5",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-kv-firewall",
+    "id": "55615ac9-af46-4a59-874e-391cc3dfb490",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny" }
+  },
+  {
+    "name": "eaas-kv-nopublic",
+    "id": "405c5871-3e91-4644-8a63-58e19d68ff5b",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-st-sharedkey",
+    "id": "fd9903f1-38c2-4d36-8e44-5c1c20c561e8",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-st-https",
+    "id": "404c3081-a854-4457-ae30-26a93ef643f9",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Audit" }
+  },
+  {
+    "name": "eaas-st-publicblob",
+    "id": "4fa4b6c0-31ca-4c0d-b10d-24b96f62a751",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Audit" }
+  },
+  {
+    "name": "eaas-st-tls",
+    "id": "fe83a0eb-a853-422d-aac2-1bffd182c5d0",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Audit" },
+    "parameters": { "minimumTlsVersion": { "value": "TLS1_2" } }
+  },
+  {
+    "name": "eaas-st-network",
+    "id": "34c877ad-507e-4c82-993e-3452a6e0ad3c",
+    "effect": { "dev": "Audit", "qa": "Audit", "uat": "Audit" }
+  },
+  {
+    "name": "eaas-st-nopublic",
+    "id": "b2982f36-99f2-4db5-8eff-283140c09693",
+    "effect": { "prod": "Audit" }
+  },
+  {
+    "name": "eaas-sql-entraonly",
+    "id": "b3a22bc9-66de-45fb-98fa-00f5df42f41a",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-sql-tls",
+    "id": "32e6bbec-16b6-44c2-be37-c5b672d103cf",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-sql-nopublic",
+    "id": "1b8ca024-1d5c-4dec-8995-b1a932b41780",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-pg-nopublic",
+    "id": "5e1de0e3-42cb-4ebc-a86d-61d0c619ca48",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-cosmos-localauth",
+    "id": "5450f5bd-9c72-4390-a9c4-a7aba4edfdd2",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-cosmos-nopublic",
+    "id": "797b37f7-06b8-444c-b1ad-fc62867f335a",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-sb-localauth",
+    "id": "cfb11c26-f069-4c14-8e36-56c394dae5af",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-sb-nopublic",
+    "id": "cbd11fd3-3002-4907-b6c8-579f0e700e13",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-evgt-localauth",
+    "id": "ae9fb87f-8a17-4428-94a4-8135d431055c",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-evgt-nopublic",
+    "id": "1adadefe-5f21-44f7-b931-a59b54ccdb45",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-ai-localauth",
+    "id": "71ef260a-8f18-47b7-abcb-62d0673d94dc",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-ai-network",
+    "id": "037eea7a-bd0a-46c5-9a66-03aea78705d3",
+    "effect": { "dev": "Audit", "qa": "Audit", "uat": "Audit", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-acr-admin",
+    "id": "dc921057-6b28-4fbe-9b83-f7bec05db6c2",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-acr-anonymous",
+    "id": "9f2dea28-e834-476c-99c5-3507b4728395",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-acr-network",
+    "id": "d0793b48-0edc-4296-a390-4c75d1bdfd71",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-app-https",
+    "id": "a4af4a39-4135-47fb-b175-47fbdf85311d",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-func-https",
+    "id": "6d555dd1-86f2-4f1c-8ed7-5abae7c6cbab",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" }
+  },
+  {
+    "name": "eaas-app-nopublic",
+    "id": "1b5ef780-c53c-4a64-87f3-bb9c8c8094ba",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-func-nopublic",
+    "id": "969ac98b-88a8-449f-883c-2e9adb123127",
+    "effect": { "prod": "Deny" }
+  },
+  {
+    "name": "eaas-app-scm-localauth",
+    "id": "aede300b-d67f-480a-ae26-4b3dfb1a1fdc",
+    "effect": { "dev": "AuditIfNotExists", "qa": "AuditIfNotExists", "uat": "AuditIfNotExists", "prod": "AuditIfNotExists" }
+  },
+  {
+    "name": "eaas-app-ftp-localauth",
+    "id": "871b205b-57cf-4e1e-a234-492616998bf7",
+    "effect": { "dev": "AuditIfNotExists", "qa": "AuditIfNotExists", "uat": "AuditIfNotExists", "prod": "AuditIfNotExists" }
+  },
+  {
+    "name": "eaas-func-scm-localauth",
+    "id": "5826c6cd-9302-4aee-bced-3b1698a08f29",
+    "effect": { "dev": "AuditIfNotExists", "qa": "AuditIfNotExists", "uat": "AuditIfNotExists", "prod": "AuditIfNotExists" }
+  },
+  {
+    "name": "eaas-func-ftp-localauth",
+    "id": "3357bf2d-1d96-4829-9724-998ef6e7b1d2",
+    "effect": { "dev": "AuditIfNotExists", "qa": "AuditIfNotExists", "uat": "AuditIfNotExists", "prod": "AuditIfNotExists" }
+  },
+  {
+    "name": "eaas-aks-localauth",
+    "id": "993c2fcd-2b29-49d2-9eb0-df2c3a730c32",
+    "effect": { "dev": "Audit", "qa": "Audit", "uat": "Audit", "prod": "Audit" }
+  },
+  {
+    "name": "eaas-nic-nopip",
+    "id": "83a86a26-fd1f-447c-b59d-e51f44264114",
+    "effect": { "dev": "Deny", "qa": "Deny", "uat": "Deny", "prod": "Deny" },
+    "fixedEffect": true
+  },
+  {
+    "name": "eaas-vm-backup",
+    "id": "013e242c-8828-4970-87b3-ab247555486d",
+    "effect": { "uat": "AuditIfNotExists", "prod": "AuditIfNotExists" }
+  },
+  {
+    "name": "eaas-vm-mgmtports",
+    "id": "22730e10-96f6-4aac-ad84-9383d35b5917",
+    "effect": { "dev": "AuditIfNotExists", "qa": "AuditIfNotExists", "uat": "AuditIfNotExists", "prod": "AuditIfNotExists" }
+  }
+]

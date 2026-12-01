@@ -1,0 +1,26 @@
+# Compiled Bicep output: bicep build writes <name>.json next to the source (use --stdout instead).
+modules/**/*.json
+!modules/roles.json
+environments/**/*.json
+setup/tier-baseline.json
+tests/*.json
+# modules/roles.json and setup/policies.json are source files and stay tracked.
+
+# Local reports, logs and editor or tool state
+reports/
+*.sarif
+*.log
+.vscode/
+.idea/
+.claude/
+
+# Credentials and keys never belong in the repository
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.publishsettings
+id_rsa*
+id_ed25519*

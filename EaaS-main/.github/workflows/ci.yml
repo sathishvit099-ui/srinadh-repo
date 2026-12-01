@@ -1,0 +1,153 @@
+# CI: the gate for pull requests, pushes to main and every deployment (deploy.yml runs it before its deploy job).
+#   bicep      scripts/Test-Templates.ps1 (lint, build, size, subscription IDs, role allow-list) with the pinned Bicep,
+#              and tests/Test-Scripts.ps1 (offline checks of the deploy and clean-up scripts)
+#   psrule     PSRule for Azure on the fixtures tests/<tier>.bicepparam (options in ps-rule.yaml, exceptions in .ps-rule/)
+#   secrets    TruffleHog over the new commits (pull request or push) or the whole history (manual and deploy runs)
+#   workflows  actionlint and zizmor over .github/
+# Needs no Azure access and no secrets. Actions are pinned to full commit SHAs (Dependabot proposes updates); tools
+# downloaded at run time are pinned by version and SHA-256 (Bicep in .github/actions/setup-bicep).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  # Called by deploy.yml: no app deploys unless this passes on the same commit.
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  # Own runs: one per pull request or branch, and a newer push cancels the older run. When deploy.yml calls this
+  # workflow, github.workflow is the caller's name (deploy_dev, ...), so the group holds that run alone: a deployment's
+  # gate never cancels, and is never cancelled by, another run.
+  group: ci-${{ github.workflow }}-${{ github.workflow == 'CI' && (github.event.pull_request.number || github.ref) || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  bicep:
+    name: Bicep templates and scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bicep
+        uses: ./.github/actions/setup-bicep
+
+      - name: Test-Templates.ps1
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/Test-Templates.ps1
+
+      # Also after a template failure, so both results show in one run.
+      - name: Test-Scripts.ps1
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/Test-Scripts.ps1
+
+  psrule:
+    name: PSRule for Azure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      PS_RULE_VERSION: 2.9.0
+      PS_RULE_AZURE_VERSION: 1.47.0
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bicep
+        id: bicep
+        uses: ./.github/actions/setup-bicep
+
+      # PSRule first, so that the rule module finds its dependency already installed instead of pulling a newer one.
+      - name: Install PSRule modules (pinned)
+        shell: pwsh
+        run: |
+          Install-Module -Name PSRule -RequiredVersion $env:PS_RULE_VERSION -Repository PSGallery -Scope CurrentUser -Force
+          Install-Module -Name PSRule.Rules.Azure -RequiredVersion $env:PS_RULE_AZURE_VERSION -Repository PSGallery -Scope CurrentUser -Force
+          Get-InstalledModule -Name PSRule, PSRule.Rules.Azure | Format-Table -Property Name, Version
+
+      # Each fixture compiles its tier template and every module it calls with the pinned Bicep.
+      - name: Run PSRule for Azure
+        uses: microsoft/ps-rule@46451b8f5258c41beb5ae69ed7190ccbba84112c # v2.9.0
+        env:
+          PSRULE_AZURE_BICEP_PATH: ${{ steps.bicep.outputs.path }}
+        with:
+          inputType: repository
+          inputPath: tests/
+          modules: PSRule.Rules.Azure
+          baseline: Azure.GA_2025_12
+          option: ps-rule.yaml
+          version: ${{ env.PS_RULE_VERSION }}
+
+  secrets:
+    name: Secret scan (TruffleHog)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out (full history)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A verified or unknown finding fails the job.
+      - name: TruffleHog
+        uses: trufflesecurity/trufflehog@3bd2b5887eb0efb8fa18bfd1d296032924e4ffdc # v3.99.9
+        with:
+          version: 3.99.9
+          extra_args: --results=verified,unknown
+
+  workflows:
+    name: Workflow lint (actionlint, zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Release archive checked against its published SHA-256; settings in .github/actionlint.yaml. It checks run:
+      # scripts with the shellcheck of the runner image.
+      - name: actionlint
+        shell: bash
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/actionlint"
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          mkdir -p "${dir}"
+          curl -fsSL --retry 3 -o "${dir}/${archive}" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  ${dir}/${archive}" | sha256sum --check --strict
+          tar -xzf "${dir}/${archive}" -C "${dir}" actionlint
+          "${dir}/actionlint" -version
+          "${dir}/actionlint" -color
+
+      # Findings appear as annotations; a code-scanning upload would need GitHub Code Security in a private
+      # repository. Settings in .github/zizmor.yml.
+      - name: zizmor
+        if: ${{ !cancelled() }}
+        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          version: 1.32.0
+          advanced-security: false
+          annotations: true

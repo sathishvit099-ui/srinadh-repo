@@ -1,0 +1,107 @@
+# deploy_cleanup_env: removes one app's resource group rg-<environment>-<app_name> with scripts/Remove-App.ps1.
+# Mode plan (the default) only reads and reports what would be removed and what remains. Mode destroy needs
+# confirm = destroy-<environment>-<app_name>.
+#   check    scripts/Remove-App.ps1 -ValidateOnly checks the request without a GitHub environment and without Azure access
+#   cleanup  signs in to Azure with OIDC in the GitHub environment of the tier, then runs scripts/Remove-App.ps1
+name: deploy_cleanup_env
+
+run-name: 'deploy_cleanup_env: ${{ inputs.environment }} ${{ inputs.app_name }} (${{ inputs.mode }})'
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Tier of the app.
+        type: choice
+        required: true
+        options:
+          - dev
+          - qa
+          - uat
+          - prod
+      app_name:
+        description: App name (removes rg-<environment>-<app_name> and everything in it).
+        type: string
+        required: true
+      mode:
+        description: plan only reports what would be removed; destroy removes it.
+        type: choice
+        required: true
+        default: plan
+        options:
+          - plan
+          - destroy
+      confirm:
+        description: For mode destroy, type destroy-<environment>-<app_name>, for example destroy-dev-billing.
+        type: string
+        required: false
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.request.outputs.app }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Remove-App.ps1 -ValidateOnly
+        id: request
+        shell: pwsh
+        env:
+          EAAS_TIER: ${{ inputs.environment }}
+          EAAS_APP: ${{ inputs.app_name }}
+          EAAS_MODE: ${{ inputs.mode }}
+          EAAS_CONFIRM: ${{ inputs.confirm }}
+        run: |
+          pwsh -NoProfile -File scripts/Remove-App.ps1 -ValidateOnly
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The checked app name, trimmed as the script trims it, names the cleanup job's concurrency group.
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "app=$($env:EAAS_APP.Trim())"
+
+  cleanup:
+    name: ${{ inputs.mode }}
+    needs: check
+    runs-on: ubuntu-24.04
+    # The script stops waiting at 165 minutes and says to run it again later.
+    timeout-minutes: 180
+    environment: ${{ inputs.environment }}
+    # The same group as the deploy job of deploy_<tier>: a clean-up never overlaps a What-If or deploy of the same app.
+    concurrency:
+      group: eaas-${{ inputs.environment }}-${{ needs.check.outputs.app }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC sign-in to Azure, and the script's sign-in refresh while it waits for the deletion
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign in to Azure (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Remove-App.ps1
+        shell: pwsh
+        env:
+          EAAS_TIER: ${{ inputs.environment }}
+          EAAS_APP: ${{ inputs.app_name }}
+          EAAS_MODE: ${{ inputs.mode }}
+          EAAS_CONFIRM: ${{ inputs.confirm }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: pwsh -NoProfile -File scripts/Remove-App.ps1

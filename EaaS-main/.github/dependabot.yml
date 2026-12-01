@@ -1,0 +1,20 @@
+# Dependabot: weekly updates of the SHA-pinned actions in .github/workflows and in the local actions (.github/actions/*).
+# It changes the commit SHA and the "# vX.Y.Z" comment together. Not covered, bump by hand: Bicep in
+# .github/actions/setup-bicep, and actionlint, zizmor, TruffleHog and the PSRule modules in .github/workflows/ci.yml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - '/'
+      - '/.github/actions/*'
+    schedule:
+      interval: weekly
+    # Wait 7 days after a release before proposing it (zizmor dependabot-cooldown).
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: ci

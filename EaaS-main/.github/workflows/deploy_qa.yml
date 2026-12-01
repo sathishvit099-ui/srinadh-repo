@@ -1,0 +1,60 @@
+# deploy_qa: What-If or deploy one app's resource group rg-qa-<app_name> in the qa subscription.
+# Run it with action what-if first and read the job summary, then with action deploy and the same inputs.
+# deploy.yml validates the request, runs CI on this commit and then deploys in the GitHub environment qa.
+name: deploy_qa
+
+run-name: 'deploy_qa: ${{ inputs.app_name }} (${{ inputs.action }})'
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: what-if shows the changes only; deploy runs What-If and then deploys.
+        type: choice
+        required: true
+        default: what-if
+        options:
+          - what-if
+          - deploy
+      app_name:
+        description: App name, 2-10 lower-case letters or digits starting with a letter (resource group rg-qa-<app_name>).
+        type: string
+        required: true
+      owner:
+        description: Owning team, 3-40 lower-case letters, digits or hyphens (Owner tag; a team, never a person or e-mail).
+        type: string
+        required: true
+      cost_center:
+        description: Cost center, 1-32 letters, digits, dots, underscores or hyphens (CostCenter tag).
+        type: string
+        required: true
+      team_admin_group_id:
+        description: Optional object ID of the team's admin group. Empty keeps the recorded group; none removes it.
+        type: string
+        required: false
+      team_reader_group_id:
+        description: Optional object ID of the team's reader group. Empty keeps the recorded group; none removes it.
+        type: string
+        required: false
+      address_prefix:
+        description: Optional /20 inside 10.32.0.0/12, for example 10.32.16.0/20. Empty picks a free one. Fixed after the first deploy.
+        type: string
+        required: false
+
+permissions: {}
+
+jobs:
+  qa:
+    uses: ./.github/workflows/deploy.yml
+    with:
+      tier: qa
+      action: ${{ inputs.action }}
+      app_name: ${{ inputs.app_name }}
+      owner: ${{ inputs.owner }}
+      cost_center: ${{ inputs.cost_center }}
+      team_admin_group_id: ${{ inputs.team_admin_group_id }}
+      team_reader_group_id: ${{ inputs.team_reader_group_id }}
+      address_prefix: ${{ inputs.address_prefix }}
+    permissions:
+      contents: read
+      id-token: write # the most the called jobs may use: deploy.yml gives it only to its deploy job (OIDC sign-in to Azure)

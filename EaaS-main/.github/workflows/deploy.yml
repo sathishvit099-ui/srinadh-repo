@@ -1,0 +1,162 @@
+# Reusable workflow behind deploy_dev, deploy_qa, deploy_uat and deploy_prod: What-If or deploy one app's resource group.
+#   validate  scripts/Deploy-App.ps1 -ValidateOnly checks the request and the tier variables; no Azure access
+#   ci        ci.yml on the same commit; nothing deploys unless every gate passed
+#   deploy    signs in to Azure with OIDC in the GitHub environment of the tier, then runs scripts/Deploy-App.ps1
+# Inputs reach the scripts only through env, never as expressions inside run.
+name: Deploy app (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      tier:
+        description: dev, qa, uat or prod; also the name of the GitHub environment.
+        type: string
+        required: true
+      action:
+        description: what-if or deploy.
+        type: string
+        required: true
+      app_name:
+        type: string
+        required: true
+      owner:
+        type: string
+        required: true
+      cost_center:
+        type: string
+        required: true
+      team_admin_group_id:
+        type: string
+        default: ''
+      team_reader_group_id:
+        type: string
+        default: ''
+      address_prefix:
+        type: string
+        default: ''
+      frontdoor_origin_host:
+        description: uat and prod only.
+        type: string
+        default: ''
+      confirm:
+        description: prod only.
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  validate:
+    name: Validate request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The environment provides the tier variables to check; deployment: false records no deployment. The job has no
+    # id-token permission, so it cannot sign in to Azure.
+    environment:
+      name: ${{ inputs.tier }}
+      deployment: false
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.request.outputs.app }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Deploy-App.ps1 -ValidateOnly
+        id: request
+        shell: pwsh
+        env:
+          EAAS_ACTION: ${{ inputs.action }}
+          EAAS_TIER: ${{ inputs.tier }}
+          EAAS_APP: ${{ inputs.app_name }}
+          EAAS_OWNER: ${{ inputs.owner }}
+          EAAS_COST_CENTER: ${{ inputs.cost_center }}
+          EAAS_TEAM_ADMIN_GROUP: ${{ inputs.team_admin_group_id }}
+          EAAS_TEAM_READER_GROUP: ${{ inputs.team_reader_group_id }}
+          EAAS_ADDRESS_PREFIX: ${{ inputs.address_prefix }}
+          EAAS_ORIGIN_HOST: ${{ inputs.frontdoor_origin_host }}
+          EAAS_CONFIRM: ${{ inputs.confirm }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+          DB_ADMIN_OBJECT_ID: ${{ vars.DB_ADMIN_OBJECT_ID }}
+          DB_ADMIN_NAME: ${{ vars.DB_ADMIN_NAME }}
+          DB_ADMIN_TYPE: ${{ vars.DB_ADMIN_TYPE }}
+          PIM_ADMIN_GROUP_ID: ${{ vars.PIM_ADMIN_GROUP_ID }}
+          PIM_READER_GROUP_ID: ${{ vars.PIM_READER_GROUP_ID }}
+          ALLOWED_IP_RANGES: ${{ vars.ALLOWED_IP_RANGES }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          pwsh -NoProfile -File scripts/Deploy-App.ps1 -ValidateOnly
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The checked app name, trimmed as the script trims it, names the deploy job's concurrency group.
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "app=$($env:EAAS_APP.Trim())"
+
+  ci:
+    name: CI
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  deploy:
+    name: ${{ inputs.action }}
+    needs: [validate, ci]
+    runs-on: ubuntu-24.04
+    # Long first deploys (VPN gateway) fit; the script stops waiting at 225 minutes and says to rerun later.
+    timeout-minutes: 240
+    environment: ${{ inputs.tier }}
+    # One run per app at a time: What-If, deploy and deploy_cleanup_env of the same app wait for each other, while
+    # different apps run in parallel. A newer request replaces one that is still waiting.
+    concurrency:
+      group: eaas-${{ inputs.tier }}-${{ needs.validate.outputs.app }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC sign-in to Azure, and the script's sign-in refresh during long deployments
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bicep
+        uses: ./.github/actions/setup-bicep
+
+      - name: Sign in to Azure (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The same env block as the validate job: the script checks every value again before it uses Azure.
+      - name: Deploy-App.ps1
+        shell: pwsh
+        env:
+          EAAS_ACTION: ${{ inputs.action }}
+          EAAS_TIER: ${{ inputs.tier }}
+          EAAS_APP: ${{ inputs.app_name }}
+          EAAS_OWNER: ${{ inputs.owner }}
+          EAAS_COST_CENTER: ${{ inputs.cost_center }}
+          EAAS_TEAM_ADMIN_GROUP: ${{ inputs.team_admin_group_id }}
+          EAAS_TEAM_READER_GROUP: ${{ inputs.team_reader_group_id }}
+          EAAS_ADDRESS_PREFIX: ${{ inputs.address_prefix }}
+          EAAS_ORIGIN_HOST: ${{ inputs.frontdoor_origin_host }}
+          EAAS_CONFIRM: ${{ inputs.confirm }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+          DB_ADMIN_OBJECT_ID: ${{ vars.DB_ADMIN_OBJECT_ID }}
+          DB_ADMIN_NAME: ${{ vars.DB_ADMIN_NAME }}
+          DB_ADMIN_TYPE: ${{ vars.DB_ADMIN_TYPE }}
+          PIM_ADMIN_GROUP_ID: ${{ vars.PIM_ADMIN_GROUP_ID }}
+          PIM_READER_GROUP_ID: ${{ vars.PIM_READER_GROUP_ID }}
+          ALLOWED_IP_RANGES: ${{ vars.ALLOWED_IP_RANGES }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: pwsh -NoProfile -File scripts/Deploy-App.ps1

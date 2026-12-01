@@ -1,0 +1,37 @@
+# Installs the pinned Bicep CLI on a Linux x64 runner and puts it first on PATH for the later steps of the job.
+# This is the only copy of the Bicep pin: CI and the deploy job compile with exactly this version.
+# To bump it, change both values below (the SHA-256 is published on the Bicep release page).
+name: Set up Bicep
+description: Installs Bicep CLI 0.48.1 after a SHA-256 check and puts it on PATH.
+
+outputs:
+  path:
+    description: Full path of the installed bicep executable.
+    value: ${{ steps.install.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Bicep CLI (pinned)
+      id: install
+      shell: bash
+      env:
+        BICEP_VERSION: 0.48.1
+        # SHA-256 of bicep-linux-x64 from https://github.com/Azure/bicep/releases/tag/v0.48.1
+        BICEP_SHA256: b09ec25a9d376c1f8e33ede6ed22b587f915ad68488d5db77a6f9541748c7f6e
+      # zizmor github-env: the GITHUB_PATH write adds a fixed folder under RUNNER_TEMP, never a value from an input, and
+      # no workflow that uses this action runs on an untrusted trigger such as pull_request_target.
+      run: | # zizmor: ignore[github-env]
+        set -euo pipefail
+        if [ "${RUNNER_OS}" != "Linux" ] || [ "${RUNNER_ARCH}" != "X64" ]; then
+          echo "::error::setup-bicep needs a Linux x64 runner (it installs bicep-linux-x64)."
+          exit 1
+        fi
+        dir="${RUNNER_TEMP}/bicep"
+        mkdir -p "${dir}"
+        curl -fsSL --retry 3 -o "${dir}/bicep" "https://github.com/Azure/bicep/releases/download/v${BICEP_VERSION}/bicep-linux-x64"
+        echo "${BICEP_SHA256}  ${dir}/bicep" | sha256sum --check --strict
+        chmod +x "${dir}/bicep"
+        "${dir}/bicep" --version
+        echo "${dir}" >> "${GITHUB_PATH}"
+        echo "path=${dir}/bicep" >> "${GITHUB_OUTPUT}"

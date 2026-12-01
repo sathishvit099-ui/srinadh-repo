@@ -1,0 +1,488 @@
+# PSRule for Azure exceptions: the accepted design exceptions, each with its reason and an expiry date.
+# A failure that is not listed here is a template defect to fix, not a candidate for a new suppression.
+#
+# - The '# Synopsis:' line above each group is its reason; PSRule prints it with every suppression.
+# - Each group matches one resource type (PSRule applies a group before a rule's own type check), the name
+#   prefix from environments/naming.bicep and, for tier-specific exceptions, the Environment tag. Extra
+#   conditions check the control an exception relies on, so it stops applying when that control is removed.
+# - Every group expires on 2027-06-30. ps-rule.yaml makes an expired group fail CI, so each exception is
+#   reviewed, then renewed or removed, before that date.
+
+# --- Public endpoints in dev, qa and uat, closed by default (design 4.6 and 5.6); prod uses private endpoints.
+
+---
+# Synopsis: dev, qa and uat Cosmos DB is single-zone (cost) and public behind its firewall: ALLOWED_IP_RANGES and the app subnets only, no Azure-services bypass, local keys off. prod is zone-redundant and private.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.NonProdCosmosDb
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.Cosmos.PublicAccess, Azure.Cosmos.AvailabilityZone]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.DocumentDB/databaseAccounts }
+      - { name: '.', startsWith: 'cosmos-' }
+      - { field: tags.Environment, in: [dev, qa, uat] }
+      - { field: properties.isVirtualNetworkFilterEnabled, equals: true }
+      - { field: properties.networkAclBypass, equals: None }
+      - { field: properties.disableLocalAuth, equals: true }
+
+---
+# Synopsis: dev, qa and uat keep the Event Grid topic public, but its IP rules admit only ALLOWED_IP_RANGES and the app's NAT IP, and local keys are off; prod uses a private endpoint.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.NonProdEventGridPublicEndpoint
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.EventGrid.TopicPublicAccess]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.EventGrid/topics }
+      - { name: '.', startsWith: 'evgt-' }
+      - { field: tags.Environment, in: [dev, qa, uat] }
+      - { field: properties.inboundIpRules, hasValue: true }
+      - { field: properties.disableLocalAuth, equals: true }
+
+---
+# Synopsis: uat keeps the Azure OpenAI endpoint public behind its default-deny firewall (ALLOWED_IP_RANGES and the app subnets) with local keys off; prod uses a private endpoint.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.UatOpenAiPublicEndpoint
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.AI.PrivateEndpoints]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.CognitiveServices/accounts }
+      - { name: '.', startsWith: 'oai-' }
+      - { field: tags.Environment, equals: uat }
+      - { field: properties.networkAcls.defaultAction, equals: Deny }
+      - { field: properties.disableLocalAuth, equals: true }
+
+---
+# Synopsis: dev, qa and uat Container Apps environments are single-zone (cost). They are internal like prod's, which is also zone-redundant.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.NonProdContainerAppsEnvironment
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.ContainerApp.AvailabilityZone]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.App/managedEnvironments }
+      - { name: '.', startsWith: 'cae-' }
+      - { field: tags.Environment, in: [dev, qa, uat] }
+
+# --- Design choices that hold in every tier, prod included.
+
+---
+# Synopsis: The Databricks workspace UI and REST API stay public behind Entra sign-in (design 4.6); clusters are VNet-injected without public IPs. Front-end Private Link is a recommended follow-up.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.DatabricksWorkspaceUi
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.Databricks.PublicAccess]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Databricks/workspaces }
+      - { name: '.', startsWith: 'dbw-' }
+      - { field: tags.Environment, equals: prod }
+      - { field: properties.parameters.enableNoPublicIp.value, equals: true }
+
+---
+# Synopsis: These NSGs carry no outbound RDP/SSH deny, as the platform requires: Bastion reaches VMs over RDP and SSH, Application Gateway v2 allows no outbound deny rule, and Databricks manages its own rules. Every other EaaS NSG has the deny.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.PlatformManagedNsgOutbound
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.NSG.LateralTraversal]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Network/networkSecurityGroups }
+      - { name: '.', startsWith: ['nsg-bas-', 'nsg-appgw-', 'nsg-dbw-'] }
+
+---
+# Synopsis: Each app VNet stands alone in this delivery (no hub): egress uses the app's NAT gateway and every subnet but GatewaySubnet has an NSG. A shared hub with Azure Firewall is the recommended next step (docs/RECOMMENDATIONS.md).
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.StandaloneAppNetwork
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.VNET.FirewallSubnet]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Network/virtualNetworks }
+      - { name: '.', startsWith: 'vnet-' }
+
+---
+# Synopsis: The Event Grid topic delivers no events with a managed identity, so it has none: modules create an identity only where the service uses it (design 4.5.4 rule 8).
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.EventGridNoIdentity
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.EventGrid.ManagedIdentity]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.EventGrid/topics }
+      - { name: '.', startsWith: 'evgt-' }
+
+---
+# Synopsis: Front Door reads no certificate from Key Vault (no custom domain yet), so the profile has no managed identity: modules create an identity only where the service uses it (design 4.5.4 rule 8).
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.FrontDoorNoIdentity
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.FrontDoor.ManagedIdentity]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Cdn/profiles }
+      - { name: '.', startsWith: 'afd-' }
+
+---
+# Synopsis: Each app runs in one region; Log Analytics workspace replication to a second region is a follow-up for prod.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.SingleRegionLogAnalytics
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.Log.Replication]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.OperationalInsights/workspaces }
+      - { name: '.', startsWith: 'log-' }
+
+---
+# Synopsis: Each app runs in one region; registry geo-replication to a second region (Premium) is a follow-up for prod.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.SingleRegionRegistry
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.ACR.GeoReplica]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.ContainerRegistry/registries }
+      - { name: '.', startsWith: 'cr' }
+
+---
+# Synopsis: The VMs patch automatically (AutomaticByPlatform; Windows Update on the SQL VM) with periodic assessment; a customer-managed maintenance schedule is a follow-up.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.VmAutomaticPatching
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.VM.MaintenanceConfig]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Compute/virtualMachines }
+      - { name: '.', startsWith: 'vm-' }
+
+---
+# Synopsis: Azure SQL databases use the default maintenance window; a custom window needs a region-specific maintenance configuration and is set when the app agrees a maintenance schedule.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.SqlDefaultMaintenanceWindow
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.SQL.MaintenanceWindow]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Sql/servers/databases }
+      - { name: '.', startsWith: 'sql-' }
+
+---
+# Synopsis: SQL vulnerability assessment comes with Microsoft Defender for SQL, which setup enables on each tier subscription (not in sandbox mode); the servers allow Entra sign-in only and send audit logs to Log Analytics.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.SqlVulnerabilityAssessmentViaDefender
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.SQL.VAScan]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Sql/servers }
+      - { name: '.', startsWith: 'sql-' }
+      - { field: properties.administrators.azureADOnlyAuthentication, equals: true }
+
+---
+# Synopsis: The VPN gateway is created without connections; active-active mode (a second public IP) and a maintenance configuration come with the first site-to-site or point-to-site connection.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.VpnGatewayWithoutConnections
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.VNG.VPNActiveActive, Azure.VNG.MaintenanceConfig]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Network/virtualNetworkGateways }
+      - { name: '.', startsWith: 'vgw-' }
+
+---
+# Synopsis: The web app starts empty, so any health check path would fail; the team points healthCheckPath at its application's health endpoint with its first release.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.WebAppHealthCheckByTeam
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.AppService.WebProbe, Azure.AppService.WebProbePath]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Web/sites }
+      - { name: '.', startsWith: 'app-' }
+
+---
+# Synopsis: The VMs behind the internal load balancer start without an application, so it probes TCP 80; the team switches to an HTTP probe on its health path with its first release.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.LoadBalancerTcpProbe
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.LB.Probe]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Network/loadBalancers }
+      - { name: '.', startsWith: 'lbi-' }
+
+---
+# Synopsis: The vault holds VM backups only (no Site Recovery replication to alert on) and stays mutable so the clean-up workflow can delete backup data (design 8.2); soft delete keeps deleted backups for 14 days.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.RecoveryVaultTeardown
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.RSV.Immutable, Azure.RSV.ReplicationAlert]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.RecoveryServices/vaults }
+      - { name: '.', startsWith: 'rsv-' }
+
+---
+# Synopsis: AKS enforces network policies with Cilium, which PSRule.Rules.Azure 1.47 does not recognise (false positive), and runs without Container Insights for cost (design 8.1); its audit logs and metrics go to Log Analytics.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.AksCiliumNoContainerInsights
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.AKS.NetworkPolicy, Azure.AKS.ContainerInsights]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.ContainerService/managedClusters }
+      - { name: '.', startsWith: 'aks-' }
+      - { field: properties.networkProfile.networkPolicy, equals: cilium }
+
+---
+# Synopsis: PSRule.Rules.Azure 1.47 does not know the Flex Consumption plan: it has no instance count (it scales per app) and sets zone redundancy in properties.zoneRedundant (on in prod; off in dev, qa and uat for cost).
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.FlexConsumptionPlan
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.AppService.PlanInstanceCount, Azure.AppService.AvailabilityZone]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Web/serverfarms }
+      - { name: '.', startsWith: 'asp-func-' }
+      - { field: sku.tier, equals: FlexConsumption }
+
+---
+# Synopsis: The SQL Server VM follows the SQL Server on Azure VM guidance instead of the generic rule: ReadOnly caching on the data and tempdb disks, None on the log disk.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.SqlVmDiskCaching
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.VM.DiskCaching]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Compute/virtualMachines }
+      - { name: '.', startsWith: 'vm-sql-' }
+      - { field: properties.storageProfile.imageReference.publisher, equals: MicrosoftSQLServer }
+
+---
+# Synopsis: uat uses Front Door Standard, whose WAF cannot run managed rule sets: its custom rules block every client outside ALLOWED_IP_RANGES and rate-limit the rest. prod uses Premium with DRS 2.2 and Bot Manager (design D-EDGE).
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.UatStandardFrontDoorWaf
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.FrontDoorWAF.RuleGroups]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Network/FrontDoorWebApplicationFirewallPolicies }
+      - { name: '.', startsWith: 'fdfp' }
+      - { field: tags.Environment, equals: uat }
+      - { field: sku.name, equals: Standard_AzureFrontDoor }
+
+# --- Cost: dev, qa and uat are sized down (design 5.1); each of these rules passes in prod.
+
+---
+# Synopsis: dev, qa and uat AKS clusters run a small node pool in one zone (dev and qa 1-2 nodes, uat 2-3) to fit sandbox quota and cost; prod runs 3-5 nodes over zones 1-3.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.NonProdAksPool
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.AKS.AvailabilityZone, Azure.AKS.MinNodeCount]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.ContainerService/managedClusters }
+      - { name: '.', startsWith: 'aks-' }
+      - { field: tags.Environment, in: [dev, qa, uat] }
+
+---
+# Synopsis: dev and qa AKS clusters use the Free tier without the Defender sensor (cost); uat and prod use the Standard tier with Defender.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.DevQaAksFreeTier
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.AKS.UptimeSLA, Azure.AKS.DefenderProfile]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.ContainerService/managedClusters }
+      - { name: '.', startsWith: 'aks-' }
+      - { field: tags.Environment, in: [dev, qa] }
+
+---
+# Synopsis: dev, qa and uat web plans run one instance in one zone (cost); prod runs two P1v3 instances, zone-redundant.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.NonProdWebPlan
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.AppService.PlanInstanceCount, Azure.AppService.AvailabilityZone]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Web/serverfarms }
+      - { name: '.', startsWith: 'asp-' }
+      - { name: '.', notStartsWith: 'asp-func-' }
+      - { field: tags.Environment, in: [dev, qa, uat] }
+
+---
+# Synopsis: dev and qa web plans are Basic B1 (cost); uat uses P0v3 and prod P1v3.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.DevQaBasicWebPlan
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.AppService.MinPlan]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Web/serverfarms }
+      - { name: '.', startsWith: 'asp-' }
+      - { field: tags.Environment, in: [dev, qa] }
+      - { field: sku.name, equals: B1 }
+
+---
+# Synopsis: dev, qa and uat PostgreSQL servers run without high availability and keep their backups in the region (cost): qa and uat are Burstable, which cannot run HA; dev is the smallest General Purpose size (Burstable is capacity-restricted in some regions); prod is General Purpose with zone-redundant HA and geo-redundant backups.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.NonProdPostgreSql
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.PostgreSQL.ZoneRedundantHA, Azure.PostgreSQL.GeoRedundantBackup]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.DBforPostgreSQL/flexibleServers }
+      - { name: '.', startsWith: 'psql-' }
+      - { field: tags.Environment, in: [dev, qa, uat] }
+      - anyOf:
+          - { field: sku.tier, equals: Burstable }
+          - allOf:
+              - { field: tags.Environment, equals: dev }
+              - { field: sku.name, equals: Standard_D2ds_v5 }
+
+---
+# Synopsis: uat's internal load balancer keeps a regional frontend, like the single uat VMs behind it (design 5.1); prod's frontend is zone-redundant.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.UatLoadBalancerFrontend
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.LB.AvailabilityZone]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Network/loadBalancers }
+      - { name: '.', startsWith: 'lbi-' }
+      - { field: tags.Environment, equals: uat }
+
+---
+# Synopsis: Turning registry export off needs Premium with public access off; dev, qa and uat registries are Standard (cost) with the admin user and anonymous pull off. prod is Premium with export off.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.NonProdStandardRegistry
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.ACR.ExportPolicy]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.ContainerRegistry/registries }
+      - { name: '.', startsWith: 'cr' }
+      - { field: tags.Environment, in: [dev, qa, uat] }
+      - { field: sku.name, equals: Standard }
+      - { field: properties.adminUserEnabled, equals: false }
+      - { field: properties.anonymousPullEnabled, equals: false }
+
+---
+# Synopsis: dev and qa storage accounts (st and the function host stfunc) are locally redundant (cost); uat and prod use ZRS.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.DevQaLocalStorage
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.Storage.UseReplication]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Storage/storageAccounts }
+      - { name: '.', startsWith: 'st' }
+      - { field: tags.Environment, in: [dev, qa] }
+      - { field: sku.name, equals: Standard_LRS }
+
+---
+# Synopsis: dev and qa VMs are single instances that shut down at 19:00 UTC, the Windows and Linux VMs on Standard SSD (cost); uat and prod VMs use Premium SSD.
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: EaaS.DevQaSingleVms
+spec:
+  expiresOn: '2027-06-30T00:00:00Z'
+  rule: [Azure.VM.Standalone]
+  if:
+    allOf:
+      - { type: '.', equals: Microsoft.Compute/virtualMachines }
+      - { name: '.', startsWith: 'vm-' }
+      - { field: tags.Environment, in: [dev, qa] }

@@ -1,0 +1,71 @@
+# deploy_prod: What-If or deploy one app's resource group rg-prod-<app_name> in the prod subscription.
+# Run it with action what-if first and read the job summary, then with action deploy, the same inputs and the typed
+# confirm. Nothing else pauses a prod deploy: required reviewers need GitHub Enterprise in a private repository.
+# deploy.yml validates the request, runs CI on this commit and then deploys in the GitHub environment prod.
+name: deploy_prod
+
+run-name: 'deploy_prod: ${{ inputs.app_name }} (${{ inputs.action }})'
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: what-if shows the changes only; deploy runs What-If and then deploys.
+        type: choice
+        required: true
+        default: what-if
+        options:
+          - what-if
+          - deploy
+      app_name:
+        description: App name, 2-10 lower-case letters or digits starting with a letter (resource group rg-prod-<app_name>).
+        type: string
+        required: true
+      owner:
+        description: Owning team, 3-40 lower-case letters, digits or hyphens (Owner tag; a team, never a person or e-mail).
+        type: string
+        required: true
+      cost_center:
+        description: Cost center, 1-32 letters, digits, dots, underscores or hyphens (CostCenter tag).
+        type: string
+        required: true
+      team_admin_group_id:
+        description: Optional object ID of the team's admin group. Empty keeps the recorded group; none removes it.
+        type: string
+        required: false
+      team_reader_group_id:
+        description: Optional object ID of the team's reader group. Empty keeps the recorded group; none removes it.
+        type: string
+        required: false
+      address_prefix:
+        description: Optional /20 inside 10.64.0.0/12, for example 10.64.16.0/20. Empty picks a free one. Fixed after the first deploy.
+        type: string
+        required: false
+      frontdoor_origin_host:
+        description: Optional host name Front Door sends traffic to, such as your own Application Gateway. Empty keeps the recorded one; none returns to the app's own origins.
+        type: string
+        required: false
+      confirm:
+        description: For action deploy, type deploy-prod-<app_name>, for example deploy-prod-billing.
+        type: string
+        required: false
+
+permissions: {}
+
+jobs:
+  prod:
+    uses: ./.github/workflows/deploy.yml
+    with:
+      tier: prod
+      action: ${{ inputs.action }}
+      app_name: ${{ inputs.app_name }}
+      owner: ${{ inputs.owner }}
+      cost_center: ${{ inputs.cost_center }}
+      team_admin_group_id: ${{ inputs.team_admin_group_id }}
+      team_reader_group_id: ${{ inputs.team_reader_group_id }}
+      address_prefix: ${{ inputs.address_prefix }}
+      frontdoor_origin_host: ${{ inputs.frontdoor_origin_host }}
+      confirm: ${{ inputs.confirm }}
+    permissions:
+      contents: read
+      id-token: write # the most the called jobs may use: deploy.yml gives it only to its deploy job (OIDC sign-in to Azure)

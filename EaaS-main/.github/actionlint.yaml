@@ -1,0 +1,15 @@
+# actionlint settings (https://github.com/rhysd/actionlint/blob/main/docs/config.md).
+# config-variables lists every variable the workflows read, so a misspelt vars.* name is an error instead of an empty
+# string. They are the tier variables that setup/Initialize-Tier.ps1 writes to each GitHub environment.
+config-variables:
+  - ALERT_EMAIL
+  - ALLOWED_IP_RANGES
+  - AZURE_CLIENT_ID
+  - AZURE_LOCATION
+  - AZURE_SUBSCRIPTION_ID
+  - AZURE_TENANT_ID
+  - DB_ADMIN_NAME
+  - DB_ADMIN_OBJECT_ID
+  - DB_ADMIN_TYPE
+  - PIM_ADMIN_GROUP_ID
+  - PIM_READER_GROUP_ID
